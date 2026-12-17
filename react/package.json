@@ -56,11 +56,11 @@
   "homepage": "https://vidplate.app/developers/docs/order-form-kit",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TomVidPlate/vidplate-node-sdk.git",
+    "url": "git+https://github.com/VidPlate/vidplate-node-sdk.git",
     "directory": "react"
   },
   "bugs": {
-    "url": "https://github.com/TomVidPlate/vidplate-node-sdk/issues"
+    "url": "https://github.com/VidPlate/vidplate-node-sdk/issues"
   },
   "keywords": [
     "vidplate",
@@ -70,7 +70,14 @@
     "dynamic form",
     "video",
     "image",
-    "order form"
+    "order form",
+    "video api",
+    "template rendering",
+    "json to video",
+    "image rendering api",
+    "openapi",
+    "schema form",
+    "json schema"
   ],
   "publishConfig": {
     "access": "public"

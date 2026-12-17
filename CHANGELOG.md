@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 17 December 2026
+
+- Added the Print profile methods: createPrintProfileUpload, createPrintProfile, listPrintProfiles and deletePrintProfile (66 operations in all).
+- Updated generated types to API spec 2026.11.22: stored_bytes is described, storage destination tests report staged_publication, and transcription language codes are described generically.
+
 ## 0.3.0 - 4 November 2026
 
 - Updated generated types and methods for 62 API operations, including caption presets and pipelines.
@@ -16,9 +21,10 @@
 
 ## 0.2.1 - 2026-11-03
 
-- Typed ProRes 422 and 422 HQ template masters, MOV outputs and node capabilities.
-- Added a 4K ProRes request example. The initial export uses original 8-bit SDR canvas frames, PCM audio and a 512 MiB output limit.
-- ProRes is restricted to original template renders; media editing and local-media operations are unchanged.
+- Typed ProRes 422 and 422 HQ template masters with MOV response and node-capability types.
+- Original template frames, PCM audio, a 512 MiB maximum per output and confirmed Browser Node routing.
+- ProRes is restricted to template renders; media editing and local-media operations are unchanged.
+- Added a 4K ProRes request example. Source canvas precision remains 8-bit SDR.
 
 ## 0.2.0 - 2026-11-03
 
@@ -27,14 +33,3 @@
 - Video frame extraction/contact sheets, transforms, overlays and background music controls.
 - Updated image-output response types and examples. Existing methods remain compatible.
 
-## 0.1.0 - 2026-11-03
-
-Initial public Node.js and TypeScript SDK.
-
-- Typed client methods generated from API schema 2026.11.02.
-- Template rendering, media jobs and output retrieval.
-- Automatic idempotency keys and bounded retries.
-- Pagination and render/media-job polling.
-- Webhook signature verification and typed API errors.
-
-Published to npm as @vidplate/api@0.1.0 on 3 November 2026.

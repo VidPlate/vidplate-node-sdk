@@ -3,7 +3,7 @@
 
 import type { RequestOptions } from '../options.ts'
 
-export const API_VERSION = "2026.11.04"
+export const API_VERSION = "2026.11.22"
 export const DEFAULT_BASE_URL = "https://api.vidplate.app/v1"
 
 /** Every status value the spec lists, per schema (from components.schemas.<Name>.properties.status.enum). */
@@ -189,11 +189,13 @@ export type RenderOutput = {
     format?: string
     variant_index?: number
     duration_seconds?: number | null
+    /** Print PDFs only: output, print_size, trim_mm, bleed_mm, ppi, crop_marks, colour_profile_id and the page size in points. mime_type is application/pdf. */
+    print?: { [key: string]: unknown }
     /** Real pixels (also for the plain ratio formats, which older responses gave as ratio numbers such as 9 x 16). */
     width?: number | null
     /** Real pixels. */
     height?: number | null
-    /** The resolution asked for (short edge). Null: the format's own size. */
+    /** The resolution the output is made at (short edge): the one asked for, a preset's, or the Resolution saved in the template's settings. Null: the format's own size. */
     resolution?: "720p" | "1080p" | "1440p" | "2160p" | null
     /** Video, when a platform preset was used. */
     preset?: string
@@ -203,7 +205,7 @@ export type RenderOutput = {
     codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444"
     /** Video only. */
     container?: "mp4" | "webm" | "mov"
-    /** Video only. */
+    /** Video only. The quality asked for, a preset's, or the Quality saved in the template's settings (standard for a template saved before that setting existed). */
     quality?: "standard" | "high" | "max"
     /** Video: the bitrate the file was encoded at, reported when it finished. Null until then. */
     video_bitrate_kbps?: number | null
@@ -229,6 +231,7 @@ export type RenderOutput = {
     retention_expires_at?: string | null
     file_expired_at?: string | null
     file_available?: boolean
+    /** Stored render size before optional Content Credentials are added to a delivery copy. Use the download response Content-Length for delivery size. */
     stored_bytes?: number | null
     /** Bring your own storage: where this output is delivered. Only on renders that use a storage destination. */
     destination?: {
@@ -252,6 +255,7 @@ export type RenderOutput = {
     /** Only from GET /renders/{render_id}/outputs. Null with copy_mode none (the file is only in your storage). */
     download_url?: string | null
     expires_at?: string | null
+    /** The download file name. With external_id it is {external_id}-{format} (plus -v{n} for later versions). Without external_id, the file name pattern set on the template names it, when there is one (for example Leeds_16x9.png, with _2, _3 added to repeats). Otherwise it is {render_id}-{format}. */
     file_name?: string | null
 }
 
@@ -457,6 +461,8 @@ export type StorageDestinationTest = {
     message?: string
     cleanup_failed?: boolean
     conditional_writes?: boolean | null
+    /** The production staged read/copy publication path was verified. */
+    staged_publication?: boolean | null
     tested_at?: string
 }
 
@@ -487,6 +493,10 @@ export type RenderPreset = {
         contact_shadows?: boolean
         /** Soft shading where objects are close together. */
         ambient_occlusion?: boolean
+        /** standard, or high: smoother, wider contact shading in creases and under objects. Slower to render. */
+        ambient_occlusion_quality?: "standard" | "high"
+        /** standard, or soft: shadows stay crisp where objects touch and soften with distance, and curved objects shade smoothly. */
+        shadow_quality?: "standard" | "soft"
         /** Self-lit material colour. */
         emissive_materials?: boolean
         /** Volt only. Sharper, more accurate shadows. Slower to render. */
@@ -515,6 +525,8 @@ export type RenderPreset = {
         noise_threshold?: number
         /** Colour bouncing between nearby objects. */
         cached_bounce_lighting?: boolean
+        /** A built-in environment that lights and reflects in the scene: studio, warm-studio, cool-studio, softbox-studio, golden-hour or overcast. Replaces the template's world. Cannot be combined with environment_colour or environment_map_url. */
+        environment?: "studio" | "warm-studio" | "cool-studio" | "softbox-studio" | "golden-hour" | "overcast"
         /** A solid world colour (#RRGGBB) that lights and reflects in the scene. Replaces the template's world. Cannot be combined with environment_map_url. */
         environment_colour?: string
         /** An https link to an equirectangular .hdr or .exr image to light and reflect the scene. Your render nodes download it, so it must allow cross-origin requests. */
@@ -569,6 +581,19 @@ export type RenderPresetList = {
     next_cursor?: string | null
 }
 
+/** A CMYK colour profile uploaded to your workspace for print PDFs. Only your workspace can see or use it. */
+export type PrintProfile = {
+    object?: "print_profile"
+    /** Use it as colour_profile_id on a pdf_print_cmyk output. */
+    id?: string
+    name?: string
+    /** The description inside the profile. */
+    description?: string
+    size_bytes?: number
+    brand_id?: string | null
+    created_at?: string
+}
+
 export type TemplateList = {
     object?: "list"
     data?: Array<Template>
@@ -600,6 +625,13 @@ export type RenderOutputList = {
 export type WebhookEndpointList = {
     object?: "list"
     data?: Array<WebhookEndpoint>
+    has_more?: boolean
+    next_cursor?: string | null
+}
+
+export type PrintProfileList = {
+    object?: "list"
+    data?: Array<PrintProfile>
     has_more?: boolean
     next_cursor?: string | null
 }
@@ -762,44 +794,7 @@ export type CreateRenderBody = {
     /** Several content variants in one render. Each object is merged over fields. Up to 50 for statics. */
     variants?: Array<{ [key: string]: unknown }>
     /** The files to make, several formats in one render: one per format (and, for video, duration). Formats are the template version's format keys (see its schema). Each output can have its own settings: resolution, fps, codec, quality, a file size cap, audio or a platform preset for video, and image format for statics (see the Output settings guide). Every output counts on its own: video minutes by its length, Studio Pro static outputs 1 each. */
-    outputs: Array<{
-        format: string
-        /** Video only. One of the version's durations. */
-        duration_seconds?: number
-        /** Video only. A platform preset: sets resolution, fps, codec, quality and max_file_size_mb together and checks the length and aspect ratio. Any of those fields you also send wins. See the Output settings guide for each preset's values. */
-        preset?: "tiktok" | "reels" | "youtube_shorts" | "youtube" | "meta_feed" | "meta_stories" | "linkedin_feed" | "snapchat_ads"
-        /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("4k" is accepted for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the format's own size. */
-        resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K"
-        /** Video only. Frames per second. The motion keeps the same timing in seconds; only the number of frames changes. Default: the template's own frame rate. */
-        fps?: 24 | 25 | 30 | 50 | 60
-        /** Video only. h264 (default) and hevc: MP4/AAC. vp9 and av1: WebM/Opus. prores_422, prores_422_hq and prores_4444 (straight alpha): 10-bit SDR original template frames in MOV/16-bit PCM, SDR, 512 MB maximum per output. ProRes does not accept preset, quality, bitrate or file-size controls. */
-        codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444"
-        /** Video only. standard (the default) is the bitrate every render has always used; high and max raise it. Ignored when video_bitrate_kbps is set. */
-        quality?: "standard" | "high" | "max"
-        /** Video only. An exact video bitrate in kilobits a second, 250 up to 20,000 (720p), 40,000 (1080p), 60,000 (1440p) or 100,000 (2160p). Overrides quality. Cannot be combined with max_file_size_mb. */
-        video_bitrate_kbps?: number
-        /** Video only. variable (the default) or constant. */
-        bitrate_mode?: "variable" | "constant"
-        /** Video only. The largest the file may be, in megabytes (1 MB = 1,000,000 bytes). The bitrate is lowered to fit if needed, and the video is encoded once more at a lower bitrate if the first file is still too big. If it still does not fit, the output fails with failure_code file_size_limit_unreachable. */
-        max_file_size_mb?: number
-        /** Video only. The audio track. */
-        audio?: {
-            /** include (the default): the template's sound. mute: no audio track at all. */
-            mode?: "include" | "mute"
-            /** stereo (the default) or mono. */
-            channels?: "stereo" | "mono"
-            /** 48000 (the default) or 44100. WebM (Opus) audio is always 48000. */
-            sample_rate?: 44100 | 48000
-            /** Audio bitrate, 96 to 320 (default 192). AAC in MP4, Opus in WebM. */
-            bitrate_kbps?: number
-        }
-        /** Static only. png (the default), jpg or webp. */
-        image_format?: "png" | "jpg" | "webp"
-        /** Static only, jpg or webp. 1 to 100 (default 90). */
-        image_quality?: number
-        /** Video only. The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Overrides the render's render_preset for this output. null: this output uses the template's own 3D settings. */
-        render_preset?: string | null
-    }>
+    outputs: Array<unknown>
     /** The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Applies the preset's 3D render settings to every output of the render; settings the preset leaves out keep the template's own values. The preset is copied when the render is created, so later edits to it never change this render. A template with no 3D content accepts it and ignores it (each output's render_preset_applied is false). An unknown code is refused with 404 render_preset_not_found. */
     render_preset?: string
     /** Your own reference (for example a SKU). Searchable, not unique. Do not put personal data here. */
@@ -856,44 +851,7 @@ export type EstimateRenderBody = {
     /** Several content variants in one render. Each object is merged over fields. Up to 50 for statics. */
     variants?: Array<{ [key: string]: unknown }>
     /** The files to make, several formats in one render: one per format (and, for video, duration). Formats are the template version's format keys (see its schema). Each output can have its own settings: resolution, fps, codec, quality, a file size cap, audio or a platform preset for video, and image format for statics (see the Output settings guide). Every output counts on its own: video minutes by its length, Studio Pro static outputs 1 each. */
-    outputs: Array<{
-        format: string
-        /** Video only. One of the version's durations. */
-        duration_seconds?: number
-        /** Video only. A platform preset: sets resolution, fps, codec, quality and max_file_size_mb together and checks the length and aspect ratio. Any of those fields you also send wins. See the Output settings guide for each preset's values. */
-        preset?: "tiktok" | "reels" | "youtube_shorts" | "youtube" | "meta_feed" | "meta_stories" | "linkedin_feed" | "snapchat_ads"
-        /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("4k" is accepted for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the format's own size. */
-        resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K"
-        /** Video only. Frames per second. The motion keeps the same timing in seconds; only the number of frames changes. Default: the template's own frame rate. */
-        fps?: 24 | 25 | 30 | 50 | 60
-        /** Video only. h264 (default) and hevc: MP4/AAC. vp9 and av1: WebM/Opus. prores_422, prores_422_hq and prores_4444 (straight alpha): 10-bit SDR original template frames in MOV/16-bit PCM, SDR, 512 MB maximum per output. ProRes does not accept preset, quality, bitrate or file-size controls. */
-        codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444"
-        /** Video only. standard (the default) is the bitrate every render has always used; high and max raise it. Ignored when video_bitrate_kbps is set. */
-        quality?: "standard" | "high" | "max"
-        /** Video only. An exact video bitrate in kilobits a second, 250 up to 20,000 (720p), 40,000 (1080p), 60,000 (1440p) or 100,000 (2160p). Overrides quality. Cannot be combined with max_file_size_mb. */
-        video_bitrate_kbps?: number
-        /** Video only. variable (the default) or constant. */
-        bitrate_mode?: "variable" | "constant"
-        /** Video only. The largest the file may be, in megabytes (1 MB = 1,000,000 bytes). The bitrate is lowered to fit if needed, and the video is encoded once more at a lower bitrate if the first file is still too big. If it still does not fit, the output fails with failure_code file_size_limit_unreachable. */
-        max_file_size_mb?: number
-        /** Video only. The audio track. */
-        audio?: {
-            /** include (the default): the template's sound. mute: no audio track at all. */
-            mode?: "include" | "mute"
-            /** stereo (the default) or mono. */
-            channels?: "stereo" | "mono"
-            /** 48000 (the default) or 44100. WebM (Opus) audio is always 48000. */
-            sample_rate?: 44100 | 48000
-            /** Audio bitrate, 96 to 320 (default 192). AAC in MP4, Opus in WebM. */
-            bitrate_kbps?: number
-        }
-        /** Static only. png (the default), jpg or webp. */
-        image_format?: "png" | "jpg" | "webp"
-        /** Static only, jpg or webp. 1 to 100 (default 90). */
-        image_quality?: number
-        /** Video only. The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Overrides the render's render_preset for this output. null: this output uses the template's own 3D settings. */
-        render_preset?: string | null
-    }>
+    outputs: Array<unknown>
     /** The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Applies the preset's 3D render settings to every output of the render; settings the preset leaves out keep the template's own values. The preset is copied when the render is created, so later edits to it never change this render. A template with no 3D content accepts it and ignores it (each output's render_preset_applied is false). An unknown code is refused with 404 render_preset_not_found. */
     render_preset?: string
     /** Your own reference (for example a SKU). Searchable, not unique. Do not put personal data here. */
@@ -935,44 +893,7 @@ export type CreateRenderBatchBody = {
         /** Several content variants in one render. Each object is merged over fields. Up to 50 for statics. */
         variants?: Array<{ [key: string]: unknown }>
         /** The files to make, several formats in one render: one per format (and, for video, duration). Formats are the template version's format keys (see its schema). Each output can have its own settings: resolution, fps, codec, quality, a file size cap, audio or a platform preset for video, and image format for statics (see the Output settings guide). Every output counts on its own: video minutes by its length, Studio Pro static outputs 1 each. */
-        outputs?: Array<{
-            format: string
-            /** Video only. One of the version's durations. */
-            duration_seconds?: number
-            /** Video only. A platform preset: sets resolution, fps, codec, quality and max_file_size_mb together and checks the length and aspect ratio. Any of those fields you also send wins. See the Output settings guide for each preset's values. */
-            preset?: "tiktok" | "reels" | "youtube_shorts" | "youtube" | "meta_feed" | "meta_stories" | "linkedin_feed" | "snapchat_ads"
-            /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("4k" is accepted for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the format's own size. */
-            resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K"
-            /** Video only. Frames per second. The motion keeps the same timing in seconds; only the number of frames changes. Default: the template's own frame rate. */
-            fps?: 24 | 25 | 30 | 50 | 60
-            /** Video only. h264 (default) and hevc: MP4/AAC. vp9 and av1: WebM/Opus. prores_422, prores_422_hq and prores_4444 (straight alpha): 10-bit SDR original template frames in MOV/16-bit PCM, SDR, 512 MB maximum per output. ProRes does not accept preset, quality, bitrate or file-size controls. */
-            codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444"
-            /** Video only. standard (the default) is the bitrate every render has always used; high and max raise it. Ignored when video_bitrate_kbps is set. */
-            quality?: "standard" | "high" | "max"
-            /** Video only. An exact video bitrate in kilobits a second, 250 up to 20,000 (720p), 40,000 (1080p), 60,000 (1440p) or 100,000 (2160p). Overrides quality. Cannot be combined with max_file_size_mb. */
-            video_bitrate_kbps?: number
-            /** Video only. variable (the default) or constant. */
-            bitrate_mode?: "variable" | "constant"
-            /** Video only. The largest the file may be, in megabytes (1 MB = 1,000,000 bytes). The bitrate is lowered to fit if needed, and the video is encoded once more at a lower bitrate if the first file is still too big. If it still does not fit, the output fails with failure_code file_size_limit_unreachable. */
-            max_file_size_mb?: number
-            /** Video only. The audio track. */
-            audio?: {
-                /** include (the default): the template's sound. mute: no audio track at all. */
-                mode?: "include" | "mute"
-                /** stereo (the default) or mono. */
-                channels?: "stereo" | "mono"
-                /** 48000 (the default) or 44100. WebM (Opus) audio is always 48000. */
-                sample_rate?: 44100 | 48000
-                /** Audio bitrate, 96 to 320 (default 192). AAC in MP4, Opus in WebM. */
-                bitrate_kbps?: number
-            }
-            /** Static only. png (the default), jpg or webp. */
-            image_format?: "png" | "jpg" | "webp"
-            /** Static only, jpg or webp. 1 to 100 (default 90). */
-            image_quality?: number
-            /** Video only. The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Overrides the render's render_preset for this output. null: this output uses the template's own 3D settings. */
-            render_preset?: string | null
-        }>
+        outputs?: Array<unknown>
         /** The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Applies the preset's 3D render settings to every output of the render; settings the preset leaves out keep the template's own values. The preset is copied when the render is created, so later edits to it never change this render. A template with no 3D content accepts it and ignores it (each output's render_preset_applied is false). An unknown code is refused with 404 render_preset_not_found. */
         render_preset?: string
         /** Your own reference (for example a SKU). Searchable, not unique. Do not put personal data here. */
@@ -1005,44 +926,7 @@ export type CreateRenderBatchBody = {
         /** Several content variants in one render. Each object is merged over fields. Up to 50 for statics. */
         variants?: Array<{ [key: string]: unknown }>
         /** The files to make, several formats in one render: one per format (and, for video, duration). Formats are the template version's format keys (see its schema). Each output can have its own settings: resolution, fps, codec, quality, a file size cap, audio or a platform preset for video, and image format for statics (see the Output settings guide). Every output counts on its own: video minutes by its length, Studio Pro static outputs 1 each. */
-        outputs?: Array<{
-            format: string
-            /** Video only. One of the version's durations. */
-            duration_seconds?: number
-            /** Video only. A platform preset: sets resolution, fps, codec, quality and max_file_size_mb together and checks the length and aspect ratio. Any of those fields you also send wins. See the Output settings guide for each preset's values. */
-            preset?: "tiktok" | "reels" | "youtube_shorts" | "youtube" | "meta_feed" | "meta_stories" | "linkedin_feed" | "snapchat_ads"
-            /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("4k" is accepted for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the format's own size. */
-            resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K"
-            /** Video only. Frames per second. The motion keeps the same timing in seconds; only the number of frames changes. Default: the template's own frame rate. */
-            fps?: 24 | 25 | 30 | 50 | 60
-            /** Video only. h264 (default) and hevc: MP4/AAC. vp9 and av1: WebM/Opus. prores_422, prores_422_hq and prores_4444 (straight alpha): 10-bit SDR original template frames in MOV/16-bit PCM, SDR, 512 MB maximum per output. ProRes does not accept preset, quality, bitrate or file-size controls. */
-            codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444"
-            /** Video only. standard (the default) is the bitrate every render has always used; high and max raise it. Ignored when video_bitrate_kbps is set. */
-            quality?: "standard" | "high" | "max"
-            /** Video only. An exact video bitrate in kilobits a second, 250 up to 20,000 (720p), 40,000 (1080p), 60,000 (1440p) or 100,000 (2160p). Overrides quality. Cannot be combined with max_file_size_mb. */
-            video_bitrate_kbps?: number
-            /** Video only. variable (the default) or constant. */
-            bitrate_mode?: "variable" | "constant"
-            /** Video only. The largest the file may be, in megabytes (1 MB = 1,000,000 bytes). The bitrate is lowered to fit if needed, and the video is encoded once more at a lower bitrate if the first file is still too big. If it still does not fit, the output fails with failure_code file_size_limit_unreachable. */
-            max_file_size_mb?: number
-            /** Video only. The audio track. */
-            audio?: {
-                /** include (the default): the template's sound. mute: no audio track at all. */
-                mode?: "include" | "mute"
-                /** stereo (the default) or mono. */
-                channels?: "stereo" | "mono"
-                /** 48000 (the default) or 44100. WebM (Opus) audio is always 48000. */
-                sample_rate?: 44100 | 48000
-                /** Audio bitrate, 96 to 320 (default 192). AAC in MP4, Opus in WebM. */
-                bitrate_kbps?: number
-            }
-            /** Static only. png (the default), jpg or webp. */
-            image_format?: "png" | "jpg" | "webp"
-            /** Static only, jpg or webp. 1 to 100 (default 90). */
-            image_quality?: number
-            /** Video only. The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Overrides the render's render_preset for this output. null: this output uses the template's own 3D settings. */
-            render_preset?: string | null
-        }>
+        outputs?: Array<unknown>
         /** The code of a 3D render preset from your workspace (see GET /render-presets), for example "prism-hero-4k". Applies the preset's 3D render settings to every output of the render; settings the preset leaves out keep the template's own values. The preset is copied when the render is created, so later edits to it never change this render. A template with no 3D content accepts it and ignores it (each output's render_preset_applied is false). An unknown code is refused with 404 render_preset_not_found. */
         render_preset?: string
         /** Your own reference (for example a SKU). Searchable, not unique. Do not put personal data here. */
@@ -1199,7 +1083,7 @@ export type CreateStorageDestinationBody = {
     path_prefix?: string
     /** Path-style addressing (bucket in the path). On by default for R2, MinIO and other_s3. */
     force_path_style?: boolean
-    /** Object key pattern. Variables: {render_id}, {external_id}, {template}, {variant}, {format}, {width}, {height}, {date}, {ext}. Default {template}/{render_id}/{format}-{variant}.{ext}. Must include {render_id} and {ext} unless allow_overwrite is true. */
+    /** Object key pattern. Variables: {render_id}, {external_id}, {template}, {variant}, {format}, {width}, {height}, {date}, {ext}, {file_name}. Default {template}/{render_id}/{format}-{variant}.{ext}. Must include {render_id} and {ext} unless allow_overwrite is true. */
     path_pattern?: string
     /** Replace an existing object with the same key. Off by default: deliveries never overwrite. */
     allow_overwrite?: boolean
@@ -1246,7 +1130,7 @@ export type UpdateStorageDestinationBody = {
     path_prefix?: string
     /** Path-style addressing (bucket in the path). On by default for R2, MinIO and other_s3. */
     force_path_style?: boolean
-    /** Object key pattern. Variables: {render_id}, {external_id}, {template}, {variant}, {format}, {width}, {height}, {date}, {ext}. Default {template}/{render_id}/{format}-{variant}.{ext}. Must include {render_id} and {ext} unless allow_overwrite is true. */
+    /** Object key pattern. Variables: {render_id}, {external_id}, {template}, {variant}, {format}, {width}, {height}, {date}, {ext}, {file_name}. Default {template}/{render_id}/{format}-{variant}.{ext}. Must include {render_id} and {ext} unless allow_overwrite is true. */
     path_pattern?: string
     /** Replace an existing object with the same key. Off by default: deliveries never overwrite. */
     allow_overwrite?: boolean
@@ -1285,6 +1169,40 @@ export type TestStorageDestinationPathParams = {
 }
 
 export type TestStorageDestinationResponse = StorageDestinationTest
+
+export type CreatePrintProfileUploadBody = {
+    file_name: string
+    size_bytes: number
+}
+
+export type CreatePrintProfileUploadResponse = {
+    object?: "print_profile_upload"
+    key?: string
+    upload_url?: string
+    upload_headers?: { [key: string]: unknown }
+    expires_in_seconds?: number
+}
+
+export type CreatePrintProfileBody = {
+    key: string
+    name?: string
+    brand_id?: string
+}
+
+export type CreatePrintProfileResponse = PrintProfile
+
+export type ListPrintProfilesResponse = PrintProfileList
+
+export type DeletePrintProfilePathParams = {
+    /** The colour profile ID (24 hex characters). */
+    print_profile_id: string
+}
+
+export type DeletePrintProfileResponse = {
+    object?: "print_profile"
+    id?: string
+    deleted?: boolean
+}
 
 export type RegisterLocalMediaNodeBody = {
     name: string
@@ -1581,7 +1499,7 @@ export type RetryPipelineResponse = {
 
 export type CreateMediaJobBody = {
     transcription?: {
-        /** Whisper language code, or auto detection. Original language transcription only. */
+        /** Two or three letter language code, or auto detection. Original language transcription only. */
         language?: string
     }
     /** Video edits, rotate/flip, overlays, music, LUTs, frame grabs, contact sheets, static image editing and collages. */
@@ -1793,6 +1711,8 @@ export type CreateMediaJobBody = {
         /** Saved caption preset code from this workspace. Request overrides win; submitted jobs keep a settings snapshot. */
         preset?: string
         include_srt?: boolean
+        /** Optional. The platform safe area to keep the captions inside, as a size id: an organic placement (for example organic-instagram-story-9x16, organic-tiktok-for-you-9x16) or a paid ads placement (for example meta-ads-stories-ad-9x16, tiktok-in-feed-video-9x16). It applies to outputs of the same shape. Without it, captions stay clear of every platform placement of the output shape, as before. */
+        safe_area?: string
         source?: "transcribe" | "words" | "srt"
         language?: string
         style?: "plain" | "glass_highlight" | "clean" | "boxed" | "karaoke" | "pop" | "bold_outline"
@@ -1897,13 +1817,13 @@ export type CreateMediaJobBody = {
         height?: number
         /** Video only. A platform preset: sets resolution, fps, codec, quality and max_file_size_mb together and checks the length and aspect ratio. Any of those fields you also send wins. See the Output settings guide for each preset's values. */
         preset?: "tiktok" | "reels" | "youtube_shorts" | "youtube" | "meta_feed" | "meta_stories" | "linkedin_feed" | "snapchat_ads"
-        /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("4k" is accepted for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the format's own size. */
-        resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K"
+        /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("hd" is accepted for 1080p, "2k" for 1440p and "4k" for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the Resolution saved in the template's settings (720p, HD, 2K or 4K in the editor), which is the format's own size unless the template was saved at another one. */
+        resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K" | "hd" | "HD" | "2k" | "2K"
         /** source (the default: the input's own rate, 29.97 included), or 24, 25, 30, 50 or 60. */
         fps?: (24 | 25 | 30 | 50 | 60) | "source"
         /** h264 (default), hevc, vp9 or av1 for video; gif or webp for an animated image (up to 30 seconds, 720 pixels on the short edge and 30 fps; defaults 15 fps and 480 pixels). ProRes 422, 422 HQ and 4444 make 10-bit SDR MOV with PCM audio, up to 512 MB. 4444 preserves supported source transparency. ProRes requires 24, 25, 30, 50 or 60 fps and does not accept quality, preset, bitrate or file-size controls. */
         codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444" | "gif" | "webp"
-        /** Video only. standard (the default) is the bitrate every render has always used; high and max raise it. Ignored when video_bitrate_kbps is set. */
+        /** Video only. standard, high or max. standard is the bitrate every render has always used; high and max raise it and keep text sharper. Default: the Quality saved in the template's settings, or standard for a template saved before that setting existed. Ignored when video_bitrate_kbps is set. */
         quality?: "standard" | "high" | "max"
         /** Video only. An exact video bitrate in kilobits a second, 250 up to 20,000 (720p), 40,000 (1080p), 60,000 (1440p) or 100,000 (2160p). Overrides quality. Cannot be combined with max_file_size_mb. */
         video_bitrate_kbps?: number
@@ -2001,7 +1921,7 @@ export type ListMediaJobsResponse = {
 
 export type EstimateMediaJobBody = {
     transcription?: {
-        /** Whisper language code, or auto detection. Original language transcription only. */
+        /** Two or three letter language code, or auto detection. Original language transcription only. */
         language?: string
     }
     /** Video edits, rotate/flip, overlays, music, LUTs, frame grabs, contact sheets, static image editing and collages. */
@@ -2213,6 +2133,8 @@ export type EstimateMediaJobBody = {
         /** Saved caption preset code from this workspace. Request overrides win; submitted jobs keep a settings snapshot. */
         preset?: string
         include_srt?: boolean
+        /** Optional. The platform safe area to keep the captions inside, as a size id: an organic placement (for example organic-instagram-story-9x16, organic-tiktok-for-you-9x16) or a paid ads placement (for example meta-ads-stories-ad-9x16, tiktok-in-feed-video-9x16). It applies to outputs of the same shape. Without it, captions stay clear of every platform placement of the output shape, as before. */
+        safe_area?: string
         source?: "transcribe" | "words" | "srt"
         language?: string
         style?: "plain" | "glass_highlight" | "clean" | "boxed" | "karaoke" | "pop" | "bold_outline"
@@ -2317,13 +2239,13 @@ export type EstimateMediaJobBody = {
         height?: number
         /** Video only. A platform preset: sets resolution, fps, codec, quality and max_file_size_mb together and checks the length and aspect ratio. Any of those fields you also send wins. See the Output settings guide for each preset's values. */
         preset?: "tiktok" | "reels" | "youtube_shorts" | "youtube" | "meta_feed" | "meta_stories" | "linkedin_feed" | "snapchat_ads"
-        /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("4k" is accepted for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the format's own size. */
-        resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K"
+        /** Video only. The short edge in pixels: 720p, 1080p, 1440p or 2160p ("hd" is accepted for 1080p, "2k" for 1440p and "4k" for 2160p). The long edge follows the format's aspect ratio, so 9x16 at 720p is 720 x 1280 and 16x9 at 2160p is 3840 x 2160. Default: the Resolution saved in the template's settings (720p, HD, 2K or 4K in the editor), which is the format's own size unless the template was saved at another one. */
+        resolution?: "720p" | "1080p" | "1440p" | "2160p" | "4k" | "4K" | "hd" | "HD" | "2k" | "2K"
         /** source (the default: the input's own rate, 29.97 included), or 24, 25, 30, 50 or 60. */
         fps?: (24 | 25 | 30 | 50 | 60) | "source"
         /** h264 (default), hevc, vp9 or av1 for video; gif or webp for an animated image (up to 30 seconds, 720 pixels on the short edge and 30 fps; defaults 15 fps and 480 pixels). ProRes 422, 422 HQ and 4444 make 10-bit SDR MOV with PCM audio, up to 512 MB. 4444 preserves supported source transparency. ProRes requires 24, 25, 30, 50 or 60 fps and does not accept quality, preset, bitrate or file-size controls. */
         codec?: "h264" | "hevc" | "vp9" | "av1" | "prores_422" | "prores_422_hq" | "prores_4444" | "gif" | "webp"
-        /** Video only. standard (the default) is the bitrate every render has always used; high and max raise it. Ignored when video_bitrate_kbps is set. */
+        /** Video only. standard, high or max. standard is the bitrate every render has always used; high and max raise it and keep text sharper. Default: the Quality saved in the template's settings, or standard for a template saved before that setting existed. Ignored when video_bitrate_kbps is set. */
         quality?: "standard" | "high" | "max"
         /** Video only. An exact video bitrate in kilobits a second, 250 up to 20,000 (720p), 40,000 (1080p), 60,000 (1440p) or 100,000 (2160p). Overrides quality. Cannot be combined with max_file_size_mb. */
         video_bitrate_kbps?: number
@@ -3206,6 +3128,76 @@ export const OPERATIONS = {
         "successStatus": 200,
         "extensions": {}
     },
+    createPrintProfileUpload: {
+        "method": "POST",
+        "path": "/print-profiles/upload-url",
+        "pathParams": [],
+        "queryParams": [],
+        "hasBody": true,
+        "bodyRequired": true,
+        "idempotency": "optional",
+        "tag": "Print",
+        "summary": "Start a colour profile upload",
+        "deprecated": false,
+        "scopes": [
+            "uploads:write"
+        ],
+        "successStatus": 201,
+        "extensions": {}
+    },
+    createPrintProfile: {
+        "method": "POST",
+        "path": "/print-profiles",
+        "pathParams": [],
+        "queryParams": [],
+        "hasBody": true,
+        "bodyRequired": true,
+        "idempotency": "optional",
+        "tag": "Print",
+        "summary": "Save an uploaded colour profile",
+        "deprecated": false,
+        "scopes": [
+            "uploads:write"
+        ],
+        "successStatus": 201,
+        "extensions": {}
+    },
+    listPrintProfiles: {
+        "method": "GET",
+        "path": "/print-profiles",
+        "pathParams": [],
+        "queryParams": [],
+        "hasBody": false,
+        "bodyRequired": false,
+        "idempotency": "none",
+        "tag": "Print",
+        "summary": "List colour profiles",
+        "deprecated": false,
+        "scopes": [
+            "uploads:write"
+        ],
+        "successStatus": 200,
+        "extensions": {}
+    },
+    deletePrintProfile: {
+        "method": "DELETE",
+        "path": "/print-profiles/{print_profile_id}",
+        "pathParams": [
+            "print_profile_id"
+        ],
+        "queryParams": [],
+        "hasBody": false,
+        "bodyRequired": false,
+        "idempotency": "none",
+        "tag": "Print",
+        "summary": "Delete a colour profile",
+        "deprecated": false,
+        "scopes": [
+            "uploads:write"
+        ],
+        "successStatus": 200,
+        "extensions": {}
+    },
     registerLocalMediaNode: {
         "method": "POST",
         "path": "/local-media/nodes",
@@ -4017,6 +4009,38 @@ export interface OperationTypes {
         queryRequired: false
         bodyRequired: false
     }
+    createPrintProfileUpload: {
+        path: never
+        query: never
+        body: CreatePrintProfileUploadBody
+        response: CreatePrintProfileUploadResponse
+        queryRequired: false
+        bodyRequired: true
+    }
+    createPrintProfile: {
+        path: never
+        query: never
+        body: CreatePrintProfileBody
+        response: CreatePrintProfileResponse
+        queryRequired: false
+        bodyRequired: true
+    }
+    listPrintProfiles: {
+        path: never
+        query: never
+        body: never
+        response: ListPrintProfilesResponse
+        queryRequired: false
+        bodyRequired: false
+    }
+    deletePrintProfile: {
+        path: DeletePrintProfilePathParams
+        query: never
+        body: never
+        response: DeletePrintProfileResponse
+        queryRequired: false
+        bodyRequired: false
+    }
     registerLocalMediaNode: {
         path: never
         query: never
@@ -4420,6 +4444,28 @@ export interface OperationMethods {
      * POST /storage-destinations/{destination_id}/test
      */
     testStorageDestination(destinationId: string, options?: RequestOptions): Promise<TestStorageDestinationResponse>
+    /**
+     * Start a colour profile upload
+     * POST /print-profiles/upload-url
+     * Idempotency-Key: optional (sent automatically).
+     */
+    createPrintProfileUpload(body: CreatePrintProfileUploadBody, options?: RequestOptions): Promise<CreatePrintProfileUploadResponse>
+    /**
+     * Save an uploaded colour profile
+     * POST /print-profiles
+     * Idempotency-Key: optional (sent automatically).
+     */
+    createPrintProfile(body: CreatePrintProfileBody, options?: RequestOptions): Promise<CreatePrintProfileResponse>
+    /**
+     * List colour profiles
+     * GET /print-profiles
+     */
+    listPrintProfiles(options?: RequestOptions): Promise<ListPrintProfilesResponse>
+    /**
+     * Delete a colour profile
+     * DELETE /print-profiles/{print_profile_id}
+     */
+    deletePrintProfile(printProfileId: string, options?: RequestOptions): Promise<DeletePrintProfileResponse>
     /**
      * Pair a dedicated local-media node
      * POST /local-media/nodes

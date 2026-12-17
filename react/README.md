@@ -2,9 +2,9 @@
 
 Reusable, VidPlate-styled UI for choosing a template and ordering rendered content. Uses Montserrat, the VidPlate API navy/blue palette and a visible **Powered by VidPlate** link. MIT licensed; bundled Montserrat uses the SIL Open Font License.
 
-**Install:** `npm install @vidplate/react`. Supports React 18 and 19. See the [live demo and guide](https://vidplate.app/developers/docs/order-form-kit) and [Next.js example](https://github.com/TomVidPlate/vidplate-node-sdk/tree/main/examples/next-order-form). The Node SDK is a separate package and is not required by this kit.
+**Install:** `npm install @vidplate/react`. Supports React 18 and 19. See the [live demo and guide](https://vidplate.app/developers/docs/order-form-kit) and [Next.js example](https://github.com/VidPlate/vidplate-node-sdk/tree/main/examples/next-order-form). The Node SDK is a separate package and is not required by this kit.
 
-![Desktop VidPlate template picker and generated order form, including media uploads, output sizes and Powered by VidPlate branding.](https://raw.githubusercontent.com/TomVidPlate/vidplate-node-sdk/main/react/assets/order-form-desktop.png)
+![Desktop VidPlate template picker and generated order form, including media uploads, output sizes and Powered by VidPlate branding.](https://raw.githubusercontent.com/VidPlate/vidplate-node-sdk/main/react/assets/order-form-desktop.png)
 
 Actual runnable component UI with fictional example data. [Try the interactive demo](https://vidplate.app/developers/docs/order-form-kit).
 
@@ -87,3 +87,18 @@ npm test
 ```
 
 The Node tests cover field semantics, Unicode bounds, version pinning, idempotency and cross-user access. Browser checks in the main repository exercise React UI and the runnable Next gateway against a disposable local API fixture; they do not create paid renders.
+
+## Links
+
+- Docs: https://vidplate.app/developers/docs
+- Quick start: https://vidplate.app/developers/docs/quick-start
+- API reference: https://vidplate.app/developers/docs/reference
+- OpenAPI document: https://api.vidplate.app/v1/openapi.json
+- Postman collection: https://vidplate.app/developers/vidplate-api.postman_collection.json
+- Order form kit guide and demo: https://vidplate.app/developers/docs/order-form-kit
+- Source: https://github.com/VidPlate/vidplate-node-sdk/tree/main/react
+- Example repos:
+  - Node.js quick start: https://github.com/VidPlate/node-quickstart
+  - Python quick start: https://github.com/VidPlate/python-quickstart
+  - JSON to video: https://github.com/VidPlate/json-to-video
+  - Batch renders from a CSV: https://github.com/VidPlate/batch-from-csv

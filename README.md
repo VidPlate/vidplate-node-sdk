@@ -7,7 +7,7 @@
 
 **Install:** `npm install @vidplate/api`. Official SDK source, examples and releases. MIT licence.
 
-A small, typed client for the VidPlate API (`https://api.vidplate.app/v1`). Every operation in the OpenAPI document is a method named after its operationId, generated from `front/src/public-site/pages/developers/docs/openapi.v1.json` by `sdks/generate.ts`.
+A small, typed client for the VidPlate API (`https://api.vidplate.app/v1`). Every operation in the OpenAPI document is a method named after its operationId, generated from the public OpenAPI document (`https://api.vidplate.app/v1/openapi.json`).
 
 - Bearer auth with a workspace key (`vpk_live_...` or `vpk_test_...`)
 - Automatic `Idempotency-Key` (a random UUID) on every POST that accepts one, reused on retries
@@ -47,7 +47,7 @@ Actual application UI captured with fictional demo data. The screenshot includes
 
 ```sh
 # Build once (TypeScript is a dev dependency)
-git clone https://github.com/TomVidPlate/vidplate-node-sdk.git
+git clone https://github.com/VidPlate/vidplate-node-sdk.git
 cd vidplate-node-sdk
 npm install
 npm run build
@@ -193,14 +193,14 @@ app.post('/vidplate/webhooks', express.raw({ type: 'application/json' }), (req, 
 ## Development
 
 ```sh
-git clone https://github.com/TomVidPlate/vidplate-node-sdk.git
+git clone https://github.com/VidPlate/vidplate-node-sdk.git
 cd vidplate-node-sdk
 npm test              # node --test test/smoke.test.ts (Node 22.18+ runs .ts directly; offline, mocked fetch)
 npm run typecheck     # tsc --noEmit
 npm run build         # tsc -> dist/
 ```
 
-Do not edit `src/generated/operations.ts` by hand: run `node sdks/generate.ts` from the repo root (see `sdks/README.md`).
+`src/generated/operations.ts` is generated from the OpenAPI document with each release. Do not edit it by hand; report problems with it as an issue.
 
 ## Examples
 

@@ -1,6 +1,6 @@
 {
   "name": "@vidplate/api",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Official Node.js and TypeScript client for the VidPlate API: render video and image templates, edit video and receive webhooks.",
   "license": "MIT",
   "keywords": [
@@ -9,9 +9,24 @@
     "rendering",
     "video api",
     "templates",
-    "api client"
+    "api client",
+    "video generation",
+    "template rendering",
+    "json to video",
+    "image rendering api",
+    "print pdf",
+    "openapi",
+    "webhooks",
+    "typescript"
   ],
   "homepage": "https://vidplate.app/developers/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VidPlate/vidplate-node-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/VidPlate/vidplate-node-sdk/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -41,12 +56,5 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "typescript": "^5.8.0"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/TomVidPlate/vidplate-node-sdk.git"
-  },
-  "bugs": {
-    "url": "https://github.com/TomVidPlate/vidplate-node-sdk/issues"
   }
 }
