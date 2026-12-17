@@ -18,6 +18,8 @@ A small, typed client for the VidPlate API (`https://api.vidplate.app/v1`). Ever
 
 Node 18 or newer (uses the global `fetch`). No runtime dependencies.
 
+**Try it in Postman:** every endpoint is in our public Postman workspace, https://www.postman.com/vidplate/vidplate. Fork the VidPlate API collection and environment, set `api_key` to your test key and send your first request without writing code.
+
 ## Ready-made React order form
 
 [React components and source](react/README.md) ? [Next.js example](examples/next-order-form/README.md) ? [Interactive demo](https://vidplate.app/developers/docs/order-form-kit)
